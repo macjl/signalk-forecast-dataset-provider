@@ -642,6 +642,58 @@ test('leases the same original to several exports and returns Retry-After at the
   )
 })
 
+test('a wrapped export requires advertised support and keeps the selected bounds', async (t) => {
+  const f = await fixture(t)
+  const { record } = await publication(f)
+  const route = `/datasets/${record.id}/versions/${record.version}/requests`
+  const key = Symbol.for('macjl.forecast-datasets.processors.v1')
+  const registry = (globalThis[key] ??= new Map())
+  let upgraded = false
+  const box = [175, -12, -175, -5]
+  registry.set(f.scope, {
+    id: 'test-processor',
+    version: '1',
+    capabilities: (_record, support) => [
+      {
+        operation: 'export',
+        output: { format: 'grib2', layout: 'single-file' },
+        selectors: ['bbox'],
+        ...(upgraded && support.bboxAntimeridian
+          ? { bboxAntimeridian: true }
+          : {})
+      }
+    ],
+    async run({ selection, paths, output }) {
+      assert.deepEqual(selection.bbox, box)
+      await fs.copyFile(paths[0], output)
+      return { messageCount: 1, bounds: selection.bbox }
+    }
+  })
+  t.after(() => registry.delete(f.scope))
+  const crop = (bbox) =>
+    f.call(route, {
+      method: 'POST',
+      json: { selection: { bbox } }
+    })
+  assert.equal((await crop(box)).status, 422)
+  upgraded = true
+  assert.equal(
+    (await f.provider.methods.listResources({}))[record.id].capabilities
+      .operations[0].bboxAntimeridian,
+    true
+  )
+  assert.equal((await crop([180, -12, -180, -5])).status, 400)
+  const response = await crop(box)
+  assert.equal(response.status, 202)
+  let job = await response.json()
+  for (let attempt = 0; job.state === 'running' && attempt < 100; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    job = await (await f.call(job.href.slice(API_ROOT.length))).json()
+  }
+  assert.equal(job.state, 'complete', job.error)
+  assert.deepEqual(job.result.bounds, box)
+})
+
 test('optional processor exports an immutable version for the requesting identity', async (t) => {
   const f = await fixture(t)
   const { record } = await publication(f)
@@ -662,7 +714,8 @@ test('optional processor exports an immutable version for the requesting identit
       assert.deepEqual(support, {
         timeRanges: true,
         unlistedFields: true,
-        verifiedGrid: true
+        verifiedGrid: true,
+        bboxAntimeridian: true
       })
       return [{ ...json, selectors: ['from', 'to', 'fields'] }]
     },
