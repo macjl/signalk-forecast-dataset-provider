@@ -36,6 +36,7 @@ type Capability = {
   output: { format: 'grib2'; layout: 'single-file' }
   selectors: string[]
   pendingSelectors?: string[]
+  bboxAntimeridian?: boolean
   fields?: Field[]
   forecastInterval?: { stepSeconds: number; maxHours: number }
 }
@@ -43,7 +44,8 @@ type Capability = {
 const supportedSelectors = {
   timeRanges: true,
   unlistedFields: true,
-  verifiedGrid: true
+  verifiedGrid: true,
+  bboxAntimeridian: true
 } as const
 interface Processor {
   id: string
@@ -133,10 +135,17 @@ function processingRequest(
   const selection: Selection = {}
   if (selectors.bbox !== undefined) {
     const box = bounds(selectors.bbox)
+    const [west, south, east, north] = box
     ensure(
-      box[0] < box[2] && box[1] < box[3],
-      'Expected a nonempty bounding box that does not cross the antimeridian'
+      south < north && west !== east && !(west === 180 && east === -180),
+      'Expected a nonempty bounding box'
     )
+    if (west > east && capability.bboxAntimeridian !== true)
+      throw new ApiError(
+        422,
+        'UNSUPPORTED_SELECTION',
+        'The dataset does not support crops across the antimeridian'
+      )
     selection.bbox = box
   }
   if (selectors.fields !== undefined) {

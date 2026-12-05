@@ -49,7 +49,10 @@ The `bbox` selector crops compatible regular latitude-longitude grids. The
 automatic inventory supplies the grid bounds and indicates whether the dataset
 supports this selector. `pendingSelectors: ["bbox"]` means this check is
 pending. Clients can intersect their map bounds with the dataset bounds before
-requesting a crop. The result reports the exact envelope of retained grid points.
+requesting a crop. If the operation advertises `"bboxAntimeridian": true`, use
+a west longitude greater than the east longitude to cross 180°, for example
+`[175, -12, -175, -5]`. The result reports the exact envelope of retained
+grid points using the same convention.
 Discovery filters on the catalogue, such as
 `GET /datasets?from=…&to=…`, still use verified inventory coverage.
 

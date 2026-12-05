@@ -2,6 +2,11 @@
 
 This changelog groups changes by stable release. See [GitHub Releases](https://github.com/macjl/signalk-forecast-dataset-provider/releases) for prerelease notes.
 
+## 0.4.1 — 2026-12-05
+
+- Advertise and accept a bounding box across 180° when the installed GRIB Processor supports it. The exported dataset reports the bounds of the retained grid points.
+- Update development dependencies.
+
 ## 0.4.0 — 2026-11-21
 
 - Add in-process publication, discovery and streaming of versioned assets for companion plugins running in the same Signal K instance.
